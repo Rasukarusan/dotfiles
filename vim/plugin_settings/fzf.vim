@@ -37,10 +37,19 @@ let s:fzf_file_options = s:fzf_exclude_options + [
     \           . '+transform-header(fzf-exclude-toggle header ctrl-e)',
     \ ]
 
+" ファイル一覧とプレビューの背景を、現在のカラースキームに揃える。
+function! s:file_options() abort
+  let bg = synIDattr(synIDtrans(hlID('Normal')), 'bg#', 'gui')
+  if bg !~# '^#\x\{6}$'
+    return s:fzf_file_options
+  endif
+  return s:fzf_file_options + ['--color', 'bg:'.bg.',preview-bg:'.bg]
+endfunction
+
 command! -bang -nargs=? -complete=dir Files
-    \ call fzf#vim#files(<q-args>, {'options': s:fzf_file_options}, <bang>0)
+    \ call fzf#vim#files(<q-args>, {'options': s:file_options()}, <bang>0)
 command! -bang -nargs=? -complete=dir GFiles
-    \ call fzf#vim#gitfiles(<q-args>, {'options': s:fzf_file_options}, <bang>0)
+    \ call fzf#vim#gitfiles(<q-args>, {'options': s:file_options()}, <bang>0)
 command! -bang Colors
   \ call fzf#vim#colors({'left': '15%', 'options': '--reverse --margin 30%,0'}, <bang>0)
 
