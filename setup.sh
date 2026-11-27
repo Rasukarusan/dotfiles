@@ -129,7 +129,54 @@ defaults write com.apple.iphonesimulator ShowSingleTouches -bool TRUE
 defaults write com.apple.finder QuitMenuItem -bool TRUE
 defaults write com.apple.screencapture show-thumbnail -bool FALSE
 defaults write com.apple.screencapture name -string "screenshot_"
+defaults write com.apple.dock show-recents -bool FALSE
+defaults -currentHost write com.apple.controlcenter BatteryShowPercentage -bool TRUE
+defaults write com.apple.menuextra.clock ShowSeconds -bool TRUE
+defaults write -g com.apple.keyboard.fnState -bool TRUE
+defaults write com.apple.scriptmenu ScriptMenuEnabled -bool TRUE
+defaults write com.apple.scriptmenu ShowLibraryScripts -bool TRUE
+defaults write com.apple.scriptmenu PutAppScriptsFirst -bool FALSE
+mkdir -p "$HOME/Library/Scripts"
+cp -p "$DOTFILES_DIR/bin/keynoteToImage.scpt" "$HOME/Library/Scripts/keynoteToImage.scpt"
+
+# トラックパッドは1本指タップでクリック、4本指でスペース切り替えと Mission Control
+for trackpad_domain in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
+  defaults write "$trackpad_domain" Clicking -bool TRUE
+  defaults write "$trackpad_domain" TrackpadThreeFingerHorizSwipeGesture -int 0
+  defaults write "$trackpad_domain" TrackpadThreeFingerVertSwipeGesture -int 0
+  defaults write "$trackpad_domain" TrackpadFourFingerHorizSwipeGesture -int 2
+  defaults write "$trackpad_domain" TrackpadFourFingerVertSwipeGesture -int 2
+done
+defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
+defaults -currentHost write -g com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
+defaults -currentHost write -g com.apple.trackpad.threeFingerVertSwipeGesture -int 0
+defaults -currentHost write -g com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
+defaults -currentHost write -g com.apple.trackpad.fourFingerVertSwipeGesture -int 2
+defaults write com.apple.dock showMissionControlGestureEnabled -bool TRUE
+
+# 入力ソース切り替えは Command+Space、Spotlight 検索は Control+Space
+set_space_hotkey() {
+  local id="$1"
+  local modifiers="$2"
+  defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$id" "
+    <dict>
+      <key>enabled</key><true/>
+      <key>value</key>
+      <dict>
+        <key>type</key><string>standard</string>
+        <key>parameters</key>
+        <array><integer>32</integer><integer>49</integer><integer>$modifiers</integer></array>
+      </dict>
+    </dict>"
+}
+set_space_hotkey 60 1048576
+set_space_hotkey 64 262144
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
+
 killall SystemUIServer 2>/dev/null || true
+killall ControlCenter 2>/dev/null || true
+killall "Script Menu" 2>/dev/null || true
+killall Dock 2>/dev/null || true
 
 # iTerm2 の cmd+クリックで .md を mdtree でプレビューする(bin/iterm-open-file)
 bash "$DOTFILES_DIR/bin/iterm-semantic-history" --no-restart
