@@ -263,6 +263,21 @@ link "$DOTFILES_DIR/terminal/ghostty/config.ghostty"  "$HOME/Library/Application
 
 # Vim
 echo "==> Vim"
+for plug_path in "$HOME/.vim/autoload/plug.vim" "${XDG_DATA_HOME:-$HOME/.local/share}/${NVIM_APPNAME:-nvim}/site/autoload/plug.vim"; do
+  if [ -f "$plug_path" ]; then
+    continue
+  fi
+  mkdir -p "$(dirname "$plug_path")"
+  plug_tmp="$(mktemp "${plug_path}.XXXXXX")"
+  if curl -fsSL https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim -o "$plug_tmp" &&
+    mv -n "$plug_tmp" "$plug_path"; then
+    rm -f "$plug_tmp"
+  else
+    rm -f "$plug_tmp"
+    exit 1
+  fi
+done
+
 link "$DOTFILES_DIR/vim/xvimrc"                "$HOME/.xvimrc"
 link "$DOTFILES_DIR/vim/init.vim"              "$HOME/.vimrc"
 link "$DOTFILES_DIR/vim/init.vim"              "$HOME/.config/nvim/init.vim"

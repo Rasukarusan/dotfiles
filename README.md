@@ -15,6 +15,7 @@ bash setup.sh
 - Homebrew と開発ツール・GUI アプリのインストール
 - macOS のシステム設定の変更
 - Zsh・tmux・Neovim・Claude Code・Codex などの設定ファイルへのシンボリックリンク作成（既存のファイルは `.bak` を付けて退避）
+- Vim と Neovim 用の vim-plug のインストール
 - coc.nvim 拡張機能のインストール（[`vim/coc/package.json`](vim/coc/package.json) の `dependencies`）
 
 システム設定も変更するため、初回は実行前に [`setup.sh`](setup.sh) の内容を確認してください。
