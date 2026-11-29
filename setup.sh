@@ -47,7 +47,7 @@ echo "==> Homebrew cask"
 CASKS=(
   google-chrome firefox visual-studio-code iterm2
   docker sequel-ace ngrok java11 couleurs
-  another-redis-desktop-manager elasticvue postico
+  another-redis-desktop-manager elasticvue postico clipy coteditor
 )
 for pkg in "${CASKS[@]}"; do
   brew install --cask "$pkg" 2>/dev/null || true
@@ -197,6 +197,8 @@ chmod 755 /usr/local/share/zsh/site-functions 2>/dev/null || true
 # Git clone
 # ====================
 echo "==> Git clone"
+GITHUB_DIR="$HOME/Documents/github"
+mkdir -p "$GITHUB_DIR"
 clone() {
   local repo="$1"
   local dest="$2"
@@ -207,10 +209,10 @@ clone() {
     git clone "$repo" "$dest"
   fi
 }
-clone https://github.com/Rasukarusan/chrome-extension-packs.git "$HOME/Documents/chrome-extension-packs"
-clone https://github.com/Rasukarusan/keynote-template.git   "$HOME/Documents/keynote-template"
-clone https://github.com/Rasukarusan/scripts.git            "$HOME/scripts"
-clone https://github.com/Rasukarusan/articles.git           "$HOME/Documents/articles"
+clone https://github.com/Rasukarusan/keynote-template.git "$GITHUB_DIR/keynote-template"
+clone https://github.com/Rasukarusan/articles.git "$GITHUB_DIR/articles"
+clone https://github.com/Rasukarusan/chrome-extension-toolbox.git "$GITHUB_DIR/chrome-extension-toolbox"
+clone https://github.com/Rasukarusan/scripts.git "$HOME/scripts"
 
 # ====================
 # Symlinks

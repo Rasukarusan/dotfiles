@@ -109,7 +109,8 @@ alias cdc='cd $(find . -type d | grep -v .git | fzf --preview "tree {}")'
 alias k='kubectl'
 alias ag='ag --hidden -S' # --hidden: 隠しファイル対象、-S: 大文字小文字区別なし, -uu: ignore設定を全部無視して全検索。
 alias agi='ag -U' # 無視ファイル全部を無効化 + 隠しファイル・バイナリも検索
-alias cod='codex --sandbox workspace-write --ask-for-approval on-request --config approvals_reviewer="auto_review"'
+alias codex='codex --sandbox danger-full-access --ask-for-approval never'
+alias cod='codex'
 alias cld='claude --permission-mode auto'
 alias cldd='claude --dangerously-skip-permissions'
 alias cldc='cld --continue'
@@ -121,4 +122,3 @@ alias codc='codex resume --last' # 直近のCodexセッションを継続
 alias rg="rg --hidden" # --no-ignoreで全検索
 alias tc="pbpaste | table-to-clipboard"
 alias imgcat='img2sixel' # tmux内でも消えないsixel方式で画像表示(iTerm2付属のimgcatを置き換え)
-
