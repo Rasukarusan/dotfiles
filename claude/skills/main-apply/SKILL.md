@@ -1,7 +1,6 @@
 ---
 name: main-apply
-description: '最新の派生元ブランチを取り込んでpushする。'
-disable-model-invocation: true
+description: '最新の派生元ブランチを取り込んで push する (後続の PR には反映しない)。GitHub Actions のワークフローや terraform の apply ではない。「main-apply して」「main を取り込んで push して」で使う。'
 ---
 
 最新の派生元ブランチを取り込んでくれ。
