@@ -1,0 +1,1 @@
+{ "name": "prompt-nav", "version": "0.1.0", "description": "入力欄の上に自分の発言の一覧を出し、選んだ発言までスクロールする (ctrl+l で開閉、j/k で移動)", "types": "./types/index.d.ts" }
