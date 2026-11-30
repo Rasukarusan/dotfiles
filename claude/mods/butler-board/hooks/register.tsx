@@ -27,13 +27,13 @@ const iconOf = (state: string): Icon =>
   (ICON as Record<string, Icon>)[state] ?? { mark: '?', color: 'gray', label: state }
 
 const rows = atom({ plugin: 'butler-board', key: 'rows' } as const, [], {
-  shape: 'rows-3',
+  shape: 'rows-4',
 })
 const recent = atom({ plugin: 'butler-board', key: 'recent' } as const, [], {
   shape: 'recent-1',
 })
 const isOpen = atom({ plugin: 'butler-board', key: 'isOpen' } as const, false)
-// ボードに出す一覧。t で「動いている」と「最近閉じた」を切り替える。
+// ボードに出す一覧。t で「動いている」→「非表示」→「最近閉じた」と切り替える。
 const view = atom({ plugin: 'butler-board', key: 'view' } as const, 'live')
 // d か [ × ] を 1 回押された pane。もう一度押すと閉じる。
 const killing = atom({ plugin: 'butler-board', key: 'killing' } as const, null)
@@ -144,6 +144,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
       '#{@cc_since}',
       '#{@cc_session}',
       '#{@cc_cwd}',
+      '#{@cc_hidden}',
     ].join('\t'),
   ])
   if (exitCode !== 0) return
@@ -151,7 +152,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
   const list: SessionRow[] = stdout
     .split('\n')
     .map(line => line.split('\t'))
-    .filter(cols => cols.length >= 11 && cols[4] !== '')
+    .filter(cols => cols.length >= 12 && cols[4] !== '')
     .map(cols => ({
       paneId: cols[0] ?? '',
       location: cols[1] ?? '',
@@ -164,6 +165,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
       since: Number(cols[8]) || 0,
       sessionId: cols[9] ?? '',
       cwd: cols[10] ?? '',
+      isHidden: cols[11] === '1',
     }))
     // 状態や時刻で並べ替えると、押そうとした瞬間に行がずれる。起動順 (pane ID) で固定する。
     .sort((a, b) => Number(a.paneId.slice(1)) - Number(b.paneId.slice(1)))
@@ -183,7 +185,8 @@ const poll = async ($: EngineInterface): Promise<void> => {
   const closedList = (await loadRecent($)).filter(row => !liveIds.has(row.sessionId))
   await update($, recent, before => (JSON.stringify(before) === JSON.stringify(closedList) ? before : closedList))
 
-  const count = (state: string) => list.filter(row => row.state === state).length
+  // 非表示にしたものは数えない (メインの仕事に集中するため)
+  const count = (state: string) => list.filter(row => row.state === state && !row.isHidden).length
   $.ui.status(
     `${ICON.waiting.mark}${count('waiting')} ${ICON.running.mark}${count('running')} ${ICON.done.mark}${count('done')}`,
   )
@@ -303,6 +306,22 @@ const kill = async ($: EngineInterface, row: SessionRow): Promise<void> => {
   await poll($)
 }
 
+// 「動いている」と「非表示」の間で行を移す。pane 変数に持つのでボードを開き直しても残る。
+const toggleHidden = async ($: EngineInterface, row: SessionRow): Promise<void> => {
+  await update($, killing, () => null)
+  try {
+    await tmux(
+      $,
+      row.isHidden
+        ? ['set', '-p', '-u', '-t', row.paneId, '@cc_hidden']
+        : ['set', '-p', '-t', row.paneId, '@cc_hidden', '1'],
+    )
+  } catch (error) {
+    $.ui.toast(`切り替えられませんでした: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  await poll($)
+}
+
 // 子の pane の入力欄に打ち込んで送信する。改行は途中で送信されるため空白にする。
 // 文字の直後の Enter は貼り付けの一部として扱われ送信されないため、間を空けて送る。
 const sendToTask = async ($: EngineInterface, paneId: string, message: string): Promise<void> => {
@@ -318,7 +337,7 @@ const describeTasks = (list: SessionRow[], butler: string | undefined): string =
   return others
     .map(row =>
       [
-        `- ${row.paneId} [${iconOf(row.state).label}] ${row.branch || '(ブランチなし)'} (${row.location})`,
+        `- ${row.paneId} [${iconOf(row.state).label}${row.isHidden ? '・非表示' : ''}] ${row.branch || '(ブランチなし)'} (${row.location})`,
         `  依頼: ${row.task || '(なし)'}`,
         `  最後の発言: ${row.last || '(なし)'}`,
       ].join('\n'),
@@ -372,7 +391,10 @@ const startTask = async ($: EngineInterface, task: string): Promise<string> => {
   return openWorker($, task, cwd.trim(), [task])
 }
 
-const setView = async ($: EngineInterface, next: 'live' | 'recent'): Promise<void> => {
+const VIEWS = ['live', 'hidden', 'recent'] as const
+type View = (typeof VIEWS)[number]
+
+const setView = async ($: EngineInterface, next: View): Promise<void> => {
   focusedKey = undefined
   await update($, focused, () => null)
   await update($, killing, () => null)
@@ -646,11 +668,14 @@ export const register: Register = on => {
     const now = await $.clock.now()
     const butler = await butlerPane($).catch(() => undefined)
     const killingPane = await read($, killing)
-    // 執事自身は一覧に出さない
+    // 執事自身は一覧に出さない。非表示にしたものは「非表示」タブにだけ出す
     const others = list.filter(row => row.paneId !== butler?.paneId)
+    const visible = others.filter(row => !row.isHidden)
+    const hidden = others.filter(row => row.isHidden)
+    const sessionRows = current === 'hidden' ? hidden : visible
 
     bandRequestId = e.requestId
-    bandOrder = current === 'live' ? others.map(row => row.paneId) : closedList.map(row => row.sessionId)
+    bandOrder = current === 'recent' ? closedList.map(row => row.sessionId) : sessionRows.map(row => row.paneId)
     // 枠の上下 2 行と見出し 1 行。空行を挟んで全部入るなら挟み、入らなければ詰める。
     // 詰めても入らない分は切り捨てず、帯の中でスクロールさせる。
     const isSpacious = 2 + (bandOrder.length + 1) * 2 - 1 <= e.props.maxRows
@@ -658,7 +683,7 @@ export const register: Register = on => {
     const innerColumns = Math.max(10, e.props.bodyColumns - 4)
     // 先頭の行にフォーカスを置く (ctrl+w ctrl+w で入った直後に j/k/l を効かせるため)
     const first = (index: number) => (index === 0 ? { autoFocus: true as const } : {})
-    const tab = (name: 'live' | 'recent', label: string, count: number) => (
+    const tab = (name: View, label: string, count: number) => (
       <Button key={`tab-${name}`} plain onPress={() => setView($, name)}>
         {current === name ? (
           <Text bold underline>
@@ -672,10 +697,10 @@ export const register: Register = on => {
       </Button>
     )
 
-    const liveRows = others.map((row, index) => {
+    const liveRows = sessionRows.map((row, index) => {
       // 消す確認待ちの行は、状態を赤字の「削除」に置き換える (同じ幅なので行がずれない)
       const icon = killingPane === row.paneId ? { mark: '✗', color: 'red', label: '削除' } : iconOf(row.state)
-      // 行の文字 (head + text) は 1 行に収める。[ × ] (5 桁) は文字のすぐ右、収まらなければ右端に重ねる
+      // 行の文字 (head + text) は 1 行に収める。[ − ][ × ] (10 桁) は文字のすぐ右、収まらなければ右端に重ねる
       // 場所 (session:window.pane) は表示枠に出すたびに変わって行がずれるので出さない
       const name = row.branch || dirName(row.cwd) || row.location
       const head = `${icon.mark} ${icon.label} ${name} ${ageCell(now, row.since)} `
@@ -683,7 +708,7 @@ export const register: Register = on => {
 
       return (
         // 行全体が 1 つのボタン。クリック・Enter・l で表示する。
-        // マウスを乗せた行は、右端に閉じるボタン [ × ] を重ねて出す。確認待ちの間は出したまま。
+        // マウスを乗せた行は、非表示の切り替え [ − ] / [ + ] と閉じるボタン [ × ] を重ねて出す。確認待ちの間は出したまま。
         <Box key={`row-${row.paneId}`} flexDirection="row">
           <Button key={`show-${row.paneId}`} plain {...first(index)} onPress={() => show($, row)}>
             <Text color={icon.color} bold>
@@ -695,11 +720,12 @@ export const register: Register = on => {
           <Box
             position="absolute"
             top={0}
-            left={Math.min(widthOf(head + text) + 1, innerColumns - 5)}
+            left={Math.min(widthOf(head + text) + 1, innerColumns - 10)}
             {...(killingPane === row.paneId
               ? { display: 'flex' as const }
               : { display: 'none' as const, hover: { display: 'flex' as const } })}
           >
+            <Button key={`hide-${row.paneId}`} label={row.isHidden ? '+' : '−'} onPress={() => toggleHidden($, row)} />
             <Button key={`close-${row.paneId}`} label="×" onPress={() => kill($, row)} />
           </Box>
         </Box>
@@ -726,22 +752,29 @@ export const register: Register = on => {
       )
     })
 
-    const rowsOfView = current === 'live' ? liveRows : recentRows
+    const rowsOfView = current === 'recent' ? recentRows : liveRows
 
     return (
       <Box flexDirection="column" gap={isSpacious ? 1 : 0} borderStyle="round" borderDimColor paddingX={1}>
         <Box flexDirection="row" gap={2}>
-          {tab('live', '動いている', others.length)}
+          {tab('live', '動いている', visible.length)}
+          {tab('hidden', '非表示', hidden.length)}
           {tab('recent', '最近閉じた', closedList.length)}
         </Box>
         {rowsOfView.length > 0 ? (
           rowsOfView
         ) : (
           <Text dimColor>
-            {current === 'live' ? '状態を書き出している Claude はまだいません。' : '最近閉じたセッションはありません。'}
+            {
+              {
+                live: '状態を書き出している Claude はまだいません。',
+                hidden: '非表示にしたセッションはありません。h で動いている行を非表示にできます。',
+                recent: '最近閉じたセッションはありません。',
+              }[current]
+            }
           </Text>
         )}
-        {/* キー (j/k/l/d/r/t) を受けるだけのボタン。画面には出さない */}
+        {/* キー (j/k/l/d/h/r/t) を受けるだけのボタン。画面には出さない */}
         <Box display="none">
           {(
             [
@@ -764,13 +797,29 @@ export const register: Register = on => {
                 'd',
                 '消す',
                 async () => {
-                  if ((await read($, view)) !== 'live') return
+                  if ((await read($, view)) === 'recent') return
                   const row = await focusedRow($)
                   if (row) await kill($, row)
                 },
               ],
+              [
+                'h',
+                '隠す/戻す',
+                async () => {
+                  if ((await read($, view)) === 'recent') return
+                  const row = await focusedRow($)
+                  if (row) await toggleHidden($, row)
+                },
+              ],
               ['r', '更新', async () => { await poll($); $.ui.toast('ボードを更新しました') }],
-              ['t', '切替', async () => setView($, (await read($, view)) === 'live' ? 'recent' : 'live')],
+              [
+                't',
+                '切替',
+                async () => {
+                  const index = VIEWS.indexOf(await read($, view))
+                  await setView($, VIEWS[(index + 1) % VIEWS.length] ?? 'live')
+                },
+              ],
             ] as const
           ).map(([hotkey, label, onPress]) => (
             <Button key={`key-${hotkey}`} label={label} hotkey={hotkey} plain dimColor onPress={onPress} />

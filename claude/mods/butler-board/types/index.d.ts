@@ -11,6 +11,8 @@ export type SessionRow = {
   // claude --resume に渡す ID と、再開するときの作業ディレクトリ
   sessionId: string
   cwd: string
+  // ボードの「非表示」タブに分けたか。pane 変数 @cc_hidden に持つので pane を閉じれば消える
+  isHidden: boolean
 }
 
 // 閉じたセッション。ボードの「最近閉じた」から claude --resume で再開する。
@@ -29,7 +31,7 @@ declare module 'claude-code' {
       rows: Shaped<SessionRow[]>
       recent: Shaped<RecentRow[]>
       isOpen: boolean
-      view: 'live' | 'recent'
+      view: 'live' | 'hidden' | 'recent'
       killing: string | null
       focused: string | null
     }
