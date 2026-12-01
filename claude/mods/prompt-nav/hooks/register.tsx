@@ -238,10 +238,11 @@ export const register: Register = on => {
 
     const { Box, Button, Input, Text } = $.ui.resolve(e)
 
+    // 畳んでいる間は文字を出さない。ボタン自体は ctrl+l (abovePrompt:focus) のフォーカス先として残す
     if (!(await read($, isOpen))) {
       return (
         <Box>
-          <Button key={OPENER} plain dimColor autoFocus label={`⌃L 発言 (${all.length})`} onPress={() => open($)} />
+          <Button key={OPENER} plain dimColor autoFocus label="" onPress={() => open($)} />
         </Box>
       )
     }
