@@ -6,6 +6,7 @@ declare module 'claude-code' {
       prompts: Shaped<Prompt[]>
       selected: Shaped<string>
       isOpen: Shaped<boolean>
+      query: Shaped<string>
     }
   }
 }
