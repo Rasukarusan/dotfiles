@@ -367,6 +367,11 @@ bash "$DOTFILES_DIR/bin/claude-caption/build.sh"
 echo "==> nosleep"
 bash "$DOTFILES_DIR/bin/nosleep/build.sh"
 
+# screen-pen (Option で画面にペンで描き、Shift+Option で描いた画面のスクショを撮るメニューバー常駐アプリ)
+echo "==> screen-pen"
+bash "$DOTFILES_DIR/bin/screen-pen/make-cert.sh"
+bash "$DOTFILES_DIR/bin/screen-pen/build.sh"
+
 # ~/.codex
 echo "==> ~/.codex"
 mkdir -p "$HOME/.codex"
