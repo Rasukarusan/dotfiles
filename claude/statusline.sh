@@ -20,6 +20,10 @@ if [ -n "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&
   [ -z "$branch" ] && branch=$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
 fi
 
+# ブランチ名の Jira チケット番号（例: feature/BD-916/foo → BD-916）
+jira_base_url="https://anyinc.atlassian.net/browse"
+ticket=$(printf '%s' "$branch" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | head -n1)
+
 # ブランチの PR を「URL<TAB>#123 タイトル」形式で返す
 # gh は遅いのでブランチごとにキャッシュし、古ければ裏で取り直して今回は前回の値を出す
 pr_cache_ttl=300
@@ -151,10 +155,17 @@ else
   echo "${head} | ${dir_colored}"
 fi
 
-# タイトルは長くなりがちなので常に独立した行に出す
-# PR は OSC 8 のリンクにして Cmd+クリックで開けるようにする
+# OSC 8 のリンクにして Cmd+クリックで開けるようにする
+link() {
+  printf '\e]8;;%s\e\\%s\e]8;;\e\\' "$1" "$2"
+}
+
+# チケットとタイトルは長くなりがちなので常に独立した行に出す
+line=""
+[ -n "$ticket" ] && line="$(link "${jira_base_url}/${ticket}" "${cyan}${ticket}${reset}")"
 if [ -n "$pr_url" ]; then
-  printf '\e]8;;%s\e\\%s%s%s\e]8;;\e\\\n' "$pr_url" "$yellow" "$title" "$reset"
+  line="${line:+${line} }$(link "$pr_url" "${yellow}${title}${reset}")"
 elif [ -n "$title" ]; then
-  echo "${yellow}${title}${reset}"
+  line="${line:+${line} }${yellow}${title}${reset}"
 fi
+[ -n "$line" ] && printf '%s\n' "$line"
