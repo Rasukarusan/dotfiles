@@ -1,0 +1,1 @@
+{ "name": "quote-copy", "version": "0.1.0", "description": "画面で選んだ範囲を、入力欄が空のときに Shift+Y で Markdown の引用 (行頭に \"> \") にしてコピーする" }
