@@ -1,0 +1,33 @@
+#!/usr/bin/env perl
+#
+# 標準入力の文章を Markdown の引用 (行頭に "> ") にしてクリップボードに入れる。
+# tmux の copy-mode で Y を押したとき (選んだ範囲) と、prefix + Y を押したとき (クリップボード) に使う。
+#
+# Claude Code の画面からコピーした文章に付く、行頭の ⏺ と字下げを取ってから引用にする。
+use strict;
+use warnings;
+use utf8;
+use open qw(:std :encoding(UTF-8));
+
+my @lines = map { s/\s+\z//r } split /\n/, do { local $/; <STDIN> // '' };
+
+# 前後の空行を落とす
+shift @lines while @lines && $lines[0] eq '';
+pop @lines while @lines && $lines[-1] eq '';
+exit 0 unless @lines;
+
+# 引用になっている文章は二重に引用しない
+exit 0 unless grep { $_ ne '' && !/^>/ } @lines;
+
+# 返答の先頭に付く ⏺ を、同じ幅の空白に置き換える (字下げとして後で取れるように)
+s/^(\s*)⏺ /$1  / for @lines;
+
+# 空行を除いた行で共通する字下げを取る
+my ($indent) = sort { $a <=> $b } map { /^( *)/; length $1 } grep { $_ ne '' } @lines;
+substr($_, 0, $indent, '') for grep { $_ ne '' } @lines;
+
+my $quoted = join("\n", map { $_ eq '' ? '>' : "> $_" } @lines);
+
+open my $pb, '|-', 'pbcopy' or die "pbcopy: $!";
+print $pb $quoted;
+close $pb;
