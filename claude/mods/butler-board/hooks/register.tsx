@@ -58,6 +58,21 @@ let bandOrder: string[] = []
 // 帯の id と、キーボードのフォーカスがある [表示] ボタンの key (show-<pane>)
 let bandRequestId: string | undefined
 let focusedKey: string | undefined
+// このターンでユーザーが打った言葉。start_task の依頼文に添える。
+let lastPrompt = ''
+
+// 執事が書き直した依頼文だけでは言い回しや細かい条件が落ちるので、ユーザーの元の言葉を末尾に添える。
+// スラッシュコマンドの依頼文は末尾が引数になるので添えない。執事がそのまま書き写していれば重ねない。
+const withOriginalWords = (task: string): string => {
+  const original = lastPrompt.trim()
+  if (original === '' || task.startsWith('/') || task.includes(original)) return task
+  const quoted = original
+    .split('\n')
+    .map(line => `> ${line}`)
+    .join('\n')
+
+  return `${task}\n\n---\nユーザーが執事のセッションで言った元の言葉:\n\n${quoted}`
+}
 
 const oneLine = (text: string | undefined, max: number): string =>
   (text ?? '')
@@ -438,6 +453,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      lastPrompt = e.text ?? ''
       await setState($, 'running', {
         task: oneLine(e.text, 80),
         branch: await currentBranch($),
@@ -592,7 +608,7 @@ export const register: Register = on => {
   on('tool.run', { tool: 'mcp__butler-board__start_task' }, async ($, e) => {
     const task = (e as unknown as { task?: unknown }).task
     if (typeof task !== 'string' || task.trim() === '') return { deny: 'task が空です。' }
-    const paneId = await startTask($, task.trim())
+    const paneId = await startTask($, withOriginalWords(task.trim()))
 
     const text = `workers セッションで起動しました (${paneId})。`
 
