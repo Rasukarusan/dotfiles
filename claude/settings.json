@@ -45,12 +45,10 @@
     "deny": [
       "Bash(pnpm supabase db reset)",
       "Bash(brew:*)",
-      "Bash(terraform apply)",
-      "Bash(terraform destroy)"
+      "Bash(terraform:*)"
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "skillOverrides": {
     "article-check": "user-invocable-only",
     "crit-cli": "user-invocable-only",
@@ -78,25 +76,10 @@
         ]
       }
     ],
-    "UserPromptSubmit": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "f=$HOME/.claude/hooks/local/track-research.sh; [ -f \"$f\" ] && bash \"$f\" || true"
-          }
-        ]
-      }
-    ],
     "Stop": [
       {
         "matcher": "",
         "hooks": [
-          {
-            "type": "command",
-            "command": "f=$HOME/.claude/hooks/local/track-research-stop.sh; [ -f \"$f\" ] && bash \"$f\" || true"
-          },
           {
             "type": "command",
             "command": "bash ~/.claude/hooks/notify-stop.sh"
@@ -178,7 +161,7 @@
       "autoCompactWindow": 800000
     }
   },
-  "tui": "default",
+  "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "agentPushNotifEnabled": true,
