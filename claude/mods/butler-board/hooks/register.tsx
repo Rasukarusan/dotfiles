@@ -58,6 +58,12 @@ let bandOrder: string[] = []
 // 帯の id と、キーボードのフォーカスがある [表示] ボタンの key (show-<pane>)
 let bandRequestId: string | undefined
 let focusedKey: string | undefined
+// 帯の l/d/h を効かせてよいか。帯はクリックした後も Esc まで文字キーを握り続けるので、
+// 行をクリックしてから入力欄のつもりで打った文字 (push の h など) で、行が非表示になったり閉じたりしていた。
+// 行のクリックで止め、入力欄にキーが戻ったら (入力欄で打つ・帯で Esc) 効かせる。
+// ctrl+w w で帯に入ったときのフォーカスは mod に届かないので、入力欄に戻ったことで見分ける。j/k/t/r は行を変えないので止めない。
+let isKeyboardEntry = true
+let warnedAt = 0
 // このターンでユーザーが打った言葉。start_task の依頼文に添える。
 let lastPrompt = ''
 
@@ -385,6 +391,16 @@ const focusedRow = async ($: EngineInterface): Promise<SessionRow | undefined> =
   return (await read($, rows)).find(row => row.paneId === paneId)
 }
 
+// 帯の l/d/h。クリックの後に打った文字は捨てて戻し方を伝える
+const pressKey = async ($: EngineInterface, hotkey: string, run: () => Promise<void> | void): Promise<void> => {
+  if (isKeyboardEntry || !['l', 'd', 'h'].includes(hotkey)) return run()
+  const now = await $.clock.now()
+  if (now - warnedAt > 5000) {
+    warnedAt = now
+    $.ui.toast('ボードがキーを握っています。Esc で入力欄に戻るか、ctrl+w w で入り直すと l/d/h が効きます')
+  }
+}
+
 // 見えない WORKERS セッションに window を作り、claude を起動する
 const openWorker = async ($: EngineInterface, title: string, cwd: string, args: string[]): Promise<string> => {
   const name = oneLine(title, 24).replace(/[.:]/g, ' ')
@@ -673,6 +689,18 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // 入力欄でキーを打った、または帯で Esc を押して入力欄に戻ったら、l/d/h を効かせる
+  on('ui.key', { plugin: '*' }, async ($, e, next) => {
+    if (e.component === 'Prompt' || (e.component === 'AbovePrompt' && e.key === 'escape')) isKeyboardEntry = true
+    return next(e)
+  })
+
+  // 行・タブ・[ − ]・[ × ] をクリックしたら、l/d/h を止める (クリックの後も帯が文字キーを握るため)
+  on('ui.press', async ($, e, next) => {
+    if (e.component === 'AbovePrompt' && !e.element.startsWith('key-')) isKeyboardEntry = false
+    return next(e)
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     isBandCollapsed = e.props.isCollapsed
     if (e.props.hasSurvey || !(await read($, isOpen))) return next(e)
@@ -838,7 +866,7 @@ export const register: Register = on => {
               ],
             ] as const
           ).map(([hotkey, label, onPress]) => (
-            <Button key={`key-${hotkey}`} label={label} hotkey={hotkey} plain dimColor onPress={onPress} />
+            <Button key={`key-${hotkey}`} label={label} hotkey={hotkey} plain dimColor onPress={() => pressKey($, hotkey, onPress)} />
           ))}
         </Box>
       </Box>
