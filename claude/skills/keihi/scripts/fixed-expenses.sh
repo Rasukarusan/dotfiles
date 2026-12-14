@@ -1,5 +1,5 @@
 #!/bin/bash
-# 毎月の定期経費（出社交通費・ChatGPT Plus）をhyou.mdの行形式で出力する
+# 毎月の定期経費（出社交通費・ChatGPT Plus）をhyou.csvの行形式で出力する
 # 出社交通費は対象月の月・火・水から日本の祝日を除いた日に作成する
 # 使い方: fixed-expenses.sh <YYYY/MM>
 # 例: fixed-expenses.sh 2026/08
@@ -44,14 +44,14 @@ while date -j -f '%Y/%m/%d' "${YEAR}/${MONTH}/$(printf '%02d' "$day")" '+%m' 2>/
     if [ -n "$holiday" ]; then
       excluded+=("${ymd} ${holiday}")
     else
-      commute_rows+=("|船橋競馬場↔︎東京|旅費交通費||東海旅客鉄道株式会社|1,172|${ymd}|課対仕入10%|支出|")
+      commute_rows+=("船橋競馬場↔︎東京,旅費交通費,,東海旅客鉄道株式会社,1172,${ymd},課対仕入10%,支出")
     fi
   fi
   day=$((day + 1))
 done
 
 printf '%s\n' "${commute_rows[@]}"
-echo "|ChatGPT Plus|通信費||OpenAI|2,860|${YEAR}/${MONTH}/22|課対仕入10%|支出|"
+echo "ChatGPT Plus,通信費,,OpenAI,2860,${YEAR}/${MONTH}/22,課対仕入10%,支出"
 
 if [ ${#excluded[@]} -gt 0 ]; then
   printf '除外した祝日: %s\n' "${excluded[@]}" >&2
