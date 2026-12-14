@@ -20,6 +20,7 @@ type Icon = { mark: string; color: string; label: string }
 const ICON = {
   running: { mark: '●', color: 'yellow', label: '実行中' },
   waiting: { mark: '⏸', color: 'red', label: '待ち' },
+  agents: { mark: '◐', color: 'cyan', label: 'サブエージェント待ち' },
   done: { mark: '✓', color: 'green', label: '完了' },
   idle: { mark: '○', color: 'gray', label: '待機' },
 } satisfies Record<string, Icon>
@@ -125,6 +126,22 @@ const setPaneVars = async (
   }
   await $.process.run(argv)
 }
+
+// メインのループが裏で走らせているサブエージェントの数。$.agent.list() はワークフローの
+// エージェントを含まないので、classic.Stop の background_tasks から数えた分 (stopAgents) と大きい方を取る。
+// 裏のシェルやモニターは開発サーバーのように終わらないものがあるので数えない。
+const WAITED_TASK_TYPES = new Set(['subagent', 'workflow', 'remote_agent'])
+const countAgents = async ($: EngineInterface): Promise<number> => {
+  const list = await $.agent.list().catch(() => [])
+
+  return list.filter(
+    agent =>
+      agent.parentId === undefined &&
+      agent.kind === 'local_agent' &&
+      (agent.status === 'running' || agent.status === 'pending'),
+  ).length
+}
+let stopAgents = 0
 
 const setState = async (
   $: EngineInterface,
@@ -293,7 +310,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
   // 非表示にしたものは数えない (メインの仕事に集中するため)
   const count = (state: string) => list.filter(row => row.state === state && !row.isHidden).length
   $.ui.status(
-    `${ICON.waiting.mark}${count('waiting')} ${ICON.running.mark}${count('running')} ${ICON.done.mark}${count('done')}`,
+    `${ICON.waiting.mark}${count('waiting')} ${ICON.running.mark}${count('running')} ${ICON.agents.mark}${count('agents')} ${ICON.done.mark}${count('done')}`,
   )
 }
 
@@ -563,6 +580,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      stopAgents = 0
       lastPrompt = e.text ?? ''
       const task = taskOf(e.text)
       if (task !== '' && (myTask === '' || !isShortReply(task))) myTask = task
@@ -592,7 +610,9 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (e.agentId === undefined) {
-      await setState($, 'done', {
+      const agents = Math.max(await countAgents($), stopAgents)
+      stopAgents = 0
+      await setState($, agents > 0 ? 'agents' : 'done', {
         last: e.reason === 'refusal' ? '拒否で止まりました' : oneLine(e.answer, 120),
         // ターンの途中で worktree に移っていれば、ここで移り先に書き直す
         ...(await whoAmI($)),
@@ -600,6 +620,19 @@ export const register: Register = on => {
     }
 
     return done
+  })
+
+  // 裏のタスクの一覧は Stop にしか届かない。turn.complete より先に来ればそこで使い、
+  // 後に来たら完了をサブエージェント待ちに直す。上位のプラグインに止められて届かなければ $.agent.list() だけで決める。
+  on('classic.Stop', async ($, e, next) => {
+    const agents = (e.background_tasks ?? []).filter(task => WAITED_TASK_TYPES.has(task.type)).length
+    if (myState === 'done') {
+      if (agents > 0) await setState($, 'agents')
+    } else {
+      stopAgents = agents
+    }
+
+    return next(e)
   })
 
   on('session.end', async ($, e, next) => {
