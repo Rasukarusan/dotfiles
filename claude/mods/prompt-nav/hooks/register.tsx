@@ -121,6 +121,9 @@ const OPENER = 'open'
 let closedAt = 0
 // 帯に描いた行の発言 id (上から順)。絞り込み欄の前後の要素が、フォーカスの移る先になる
 let rendered: string[] = []
+// 入力欄で最後に押したキー。ctrl+l と ctrl+w w (butler-board) はどちらも abovePrompt:focus で帯に入るので、
+// ctrl+l で入ったときだけ一覧を広げる。ui.key が一度も届いていなければ undefined (そのときは従来どおり広げる)
+let lastPromptKey: string | undefined
 
 async function open($: EngineInterface) {
   await refresh($)
@@ -177,6 +180,11 @@ export const register: Register = on => {
     return ran
   })
 
+  on('ui.key', async ($, e, next) => {
+    if (e.component === 'Prompt') lastPromptKey = `${e.ctrl ? 'ctrl+' : ''}${e.key}`
+    return next(e)
+  })
+
   // ctrl+l (abovePrompt:focus) で帯に入ると、開くボタンにフォーカスが乗るので一覧を広げる。
   // 帯から外れたら畳む
   on('ui.focus', async ($, e, next) => {
@@ -202,7 +210,11 @@ export const register: Register = on => {
       // 絞り込み欄に戻ったら一番新しい一致がカーソル (Enter で飛ぶ先)
       await update($, selected, () => '')
       if ((await $.clock.now()) - closedAt < 1000) return ran
-      if (!(await read($, isOpen))) await open($)
+      const isCtrlL = lastPromptKey === undefined || lastPromptKey === 'ctrl+l'
+      if (lastPromptKey !== undefined) lastPromptKey = ''
+      if (!(await read($, isOpen))) {
+        if (isCtrlL) await open($)
+      }
       // 広げたまま Esc で入力欄へ戻り、ctrl+l でまた絞り込み欄に入ったときは畳む。
       // 絞り込み欄の中の ctrl+l は欄が受け取ってしまい、command:prompt-nav-toggle まで届かないため
       else if (e.origin.kind === 'person') await close($)
