@@ -88,6 +88,29 @@ const oneLine = (text: string | undefined, max: number): string =>
     ?.replace(/\t/g, ' ')
     .slice(0, max) ?? ''
 
+// 依頼の 1 行。スキルの呼び出しは「/名前 引数」に直す。
+// エージェントからの返事や通知 (<agent-message> など) は人の依頼ではないので空にする。
+const taskOf = (text: string | undefined): string => {
+  const raw = text ?? ''
+  const command =
+    raw.match(/<command-name>\s*\/?([^<\s]+)\s*<\/command-name>/) ??
+    raw.match(/<command-message>\s*([^<\s]+)[^<]*<\/command-message>/)
+  if (command) {
+    const args = raw.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] ?? ''
+
+    return oneLine(`/${command[1]} ${args}`.trim(), 80)
+  }
+  if (/^\s*<[a-z-]+[\s>]/.test(raw)) return ''
+
+  return oneLine(raw, 80)
+}
+
+// 「いいよ」「そうしておいて」のような短い返事は、何のセッションか分からなくなるので依頼として残さない
+const isShortReply = (task: string): boolean => !task.startsWith('/') && widthOf(task) < 16
+
+// このセッションの依頼として出しているもの。短い返事が来ても前の依頼を出し続けるために持つ。
+let myTask = ''
+
 const setPaneVars = async (
   $: EngineInterface,
   vars: Record<string, string>,
@@ -137,9 +160,64 @@ const loadRecent = async ($: EngineInterface): Promise<RecentRow[]> => {
   }
 }
 
+// prwi で別の pane に作業を移しただけのセッション。続きをすることはないので残さない。
+const isMove = (row: Pick<RecentRow, 'task'>): boolean => /^\/prwi(\s|$)/.test(taskOf(row.task))
+
+// リポジトリの名前。リポジトリ名を書き出す前の記録は、worktree の置き場所 (.claude/worktrees/・any/worktree/<リポジトリ>/) から推す。
+const repoOf = (row: Pick<RecentRow, 'cwd' | 'repo'>): string => {
+  if (row.repo) return row.repo
+  const worktree = row.cwd.match(/\/worktree\/([^/]+)\//)?.[1]
+
+  return worktree ?? dirName(row.cwd.split('/.claude/worktrees/')[0] ?? row.cwd)
+}
+
+// リポジトリごとにまとめる。リポジトリの並びは一番最近閉じた順、中は閉じた順のまま。
+const groupByRepo = (list: RecentRow[]): RecentRow[] => {
+  const order = [...new Set(list.map(repoOf))]
+
+  return order.flatMap(name => list.filter(row => repoOf(row) === name))
+}
+
+// セッションのタイトル。会話の記録 (~/.claude/projects/*/<ID>.jsonl) にある /rename の名前を優先し、
+// 無ければ Claude Code が付けた名前を使う。どちらも書き直されるので最後のものを取る。
+const titleOf = async ($: EngineInterface, sessionId: string): Promise<string> => {
+  const { stdout } = await $.process.run(
+    [
+      'sh',
+      '-c',
+      'f=$(ls "$HOME"/.claude/projects/*/"$1".jsonl 2>/dev/null | head -n 1); [ -n "$f" ] && grep -E \'"type":"(custom-title|ai-title)"\' "$f"',
+      'sh',
+      sessionId,
+    ],
+    { timeoutMs: 5000 },
+  )
+  const entries = stdout
+    .split('\n')
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line) as { customTitle?: string; aiTitle?: string }]
+      } catch {
+        return []
+      }
+    })
+
+  return entries.findLast(entry => entry.customTitle)?.customTitle ?? entries.findLast(entry => entry.aiTitle)?.aiTitle ?? ''
+}
+
+// タイトルをまだ読んでいない記録に付けて書き戻す。閉じた後はタイトルが変わらないので 1 回だけ読む。
+const withTitles = async ($: EngineInterface, list: RecentRow[]): Promise<RecentRow[]> => {
+  if (list.every(row => row.title !== undefined)) return list
+  const next = await Promise.all(
+    list.map(async row => (row.title !== undefined ? row : { ...row, title: await titleOf($, row.sessionId).catch(() => '') })),
+  )
+  await $.fs.write(await recentFile($), JSON.stringify(next, null, 2))
+
+  return next
+}
+
 // 会話のないセッションは再開できないので残さない。同じセッションは新しい記録で置き換える。
 const remember = async ($: EngineInterface, closed: RecentRow[]): Promise<void> => {
-  const worth = closed.filter(row => row.sessionId !== '' && row.task !== '')
+  const worth = closed.filter(row => row.sessionId !== '' && (row.task !== '' || row.last !== '') && !isMove(row))
   if (worth.length === 0) return
   const ids = new Set(worth.map(row => row.sessionId))
   const kept = (await loadRecent($)).filter(row => !ids.has(row.sessionId))
@@ -166,6 +244,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
       '#{@cc_session}',
       '#{@cc_cwd}',
       '#{@cc_hidden}',
+      '#{@cc_repo}',
     ].join('\t'),
   ])
   if (exitCode !== 0) return
@@ -173,7 +252,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
   const list: SessionRow[] = stdout
     .split('\n')
     .map(line => line.split('\t'))
-    .filter(cols => cols.length >= 12 && cols[4] !== '')
+    .filter(cols => cols.length >= 13 && cols[4] !== '')
     .map(cols => ({
       paneId: cols[0] ?? '',
       location: cols[1] ?? '',
@@ -187,6 +266,7 @@ const poll = async ($: EngineInterface): Promise<void> => {
       sessionId: cols[9] ?? '',
       cwd: cols[10] ?? '',
       isHidden: cols[11] === '1',
+      repo: cols[12] ?? '',
     }))
     // 状態や時刻で並べ替えると、押そうとした瞬間に行がずれる。起動順 (pane ID) で固定する。
     .sort((a, b) => Number(a.paneId.slice(1)) - Number(b.paneId.slice(1)))
@@ -196,14 +276,18 @@ const poll = async ($: EngineInterface): Promise<void> => {
   const now = await $.clock.now()
   const closed = (await read($, rows))
     .filter(row => !alive.has(row.paneId))
-    .map(({ sessionId, cwd, branch, task, last }) => ({ sessionId, cwd, branch, task, last, closedAt: now }))
+    .map(({ sessionId, cwd, repo, branch, task, last }) => ({ sessionId, cwd, repo, branch, task, last, closedAt: now }))
   await remember($, closed).catch(() => undefined)
 
   // 変わっていないときは描き直さない (描き直しの最中のクリックを取りこぼさないため)
   await update($, rows, before => (JSON.stringify(before) === JSON.stringify(list) ? before : list))
   // 再開して今動いているものは「最近閉じた」に出さない
   const liveIds = new Set(list.map(row => row.sessionId))
-  const closedList = (await loadRecent($)).filter(row => !liveIds.has(row.sessionId))
+  const closedList = groupByRepo(
+    (await withTitles($, await loadRecent($)).catch(() => loadRecent($))).filter(
+      row => !liveIds.has(row.sessionId) && !isMove(row),
+    ),
+  )
   await update($, recent, before => (JSON.stringify(before) === JSON.stringify(closedList) ? before : closedList))
 
   // 非表示にしたものは数えない (メインの仕事に集中するため)
@@ -456,10 +540,20 @@ const focusedRecent = async ($: EngineInterface): Promise<RecentRow | undefined>
 
 // claude --resume に渡す ID と作業ディレクトリ。/clear で ID が変わるのでターンごとに書き直す。
 // 作業ディレクトリは worktree に移った先を指し、ペイン分割 (bin/tmux-pane-cwd) でも使う。
-const whoAmI = async ($: EngineInterface): Promise<Record<string, string>> => ({
-  session: await $.session.id(),
-  cwd: await $.session.cwd(),
-})
+// リポジトリ名は worktree でも元のリポジトリ (git の共通ディレクトリの親) の名前にする。
+const whoAmI = async ($: EngineInterface): Promise<Record<string, string>> => {
+  const { exitCode, stdout } = await $.process.run(
+    ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+    { timeoutMs: 5000 },
+  )
+  const cwd = await $.session.cwd()
+
+  return {
+    session: await $.session.id(),
+    cwd,
+    repo: exitCode === 0 ? dirName(stdout.trim().replace(/\/\.git\/?$/, '')) : dirName(cwd),
+  }
+}
 
 export const register: Register = on => {
   // --- 各セッション: 自分の状態を書き出す ---
@@ -470,8 +564,10 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       lastPrompt = e.text ?? ''
+      const task = taskOf(e.text)
+      if (task !== '' && (myTask === '' || !isShortReply(task))) myTask = task
       await setState($, 'running', {
-        task: oneLine(e.text, 80),
+        task: myTask,
         branch: await currentBranch($),
         last: '',
         ...(await whoAmI($)),
@@ -510,13 +606,13 @@ export const register: Register = on => {
     const paneId = await $.env.get('TMUX_PANE')
     if (paneId !== undefined) {
       // 消す前に「最近閉じた」へ残す
-      const { stdout } = await $.process.run(['tmux', 'display', '-p', '-t', paneId, '#{@cc_task}\t#{@cc_branch}\t#{@cc_last}\t#{@cc_cwd}'])
-      const [task = '', branch = '', last = '', cwd = ''] = stdout.replace(/\n$/, '').split('\t')
+      const { stdout } = await $.process.run(['tmux', 'display', '-p', '-t', paneId, '#{@cc_task}\t#{@cc_branch}\t#{@cc_last}\t#{@cc_cwd}\t#{@cc_repo}'])
+      const [task = '', branch = '', last = '', cwd = '', repo = ''] = stdout.replace(/\n$/, '').split('\t')
       await remember($, [
-        { sessionId: e.resume.id, cwd: cwd || (await $.session.cwd()), branch, task, last, closedAt: await $.clock.now() },
+        { sessionId: e.resume.id, cwd: cwd || (await $.session.cwd()), repo, branch, task, last, closedAt: await $.clock.now() },
       ]).catch(() => undefined)
       const argv = ['tmux']
-      for (const name of ['state', 'task', 'branch', 'last', 'since', 'session', 'cwd', 'board']) {
+      for (const name of ['state', 'task', 'branch', 'last', 'since', 'session', 'cwd', 'repo', 'board']) {
         if (argv.length > 1) argv.push(';')
         argv.push('set', '-p', '-u', '-t', paneId, `@cc_${name}`)
       }
@@ -534,10 +630,11 @@ export const register: Register = on => {
     if (e.isInteractive) {
       const messages = await $.session.messages({ last: 50 }).catch(() => [])
       const list = Array.isArray(messages) ? messages : []
-      const lastUser = list.filter(m => m.role === 'user' && m.text.trim() !== '').at(-1)
+      const tasks = list.filter(m => m.role === 'user').map(m => taskOf(m.text)).filter(task => task !== '')
       const lastAnswer = list.filter(m => m.role === 'assistant' && m.text.trim() !== '').at(-1)
-      await setState($, lastUser === undefined ? 'idle' : 'done', {
-        task: oneLine(lastUser?.text, 80),
+      myTask = tasks.filter(task => !isShortReply(task)).at(-1) ?? tasks.at(-1) ?? ''
+      await setState($, tasks.length === 0 ? 'idle' : 'done', {
+        task: myTask,
         branch: await currentBranch($),
         last: oneLine(lastAnswer?.text, 120),
         ...(await whoAmI($)),
@@ -776,30 +873,48 @@ export const register: Register = on => {
       )
     })
 
-    // 閉じたセッション。クリック・Enter・l で再開する。最後の依頼を出す。
+    // 閉じたセッション。リポジトリごとに見出しを付けてまとめる (並びは poll で済ませてある)。
+    // クリック・Enter・l で再開する。セッションのタイトルと Claude の最後の返事を出す (返事が無ければ依頼)。
+    // 時刻・名前・本文の始まりを全行でそろえる。名前の列は一番長い名前に合わせ、画面の 4 割で切る。
+    const repos = closedList.map(repoOf)
+    const names = closedList.map(row => row.branch || dirName(row.cwd))
+    const labelColumns = Math.min(Math.floor(innerColumns * 0.4), Math.max(0, ...names.map(widthOf)))
     const recentRows = closedList.map((row, index) => {
-      const place = dirName(row.cwd)
-      const head = `↺ ${row.branch || place} ${place} ${ageCell(now, row.closedAt)} `
-      const text = fitWidth(row.task, innerColumns - widthOf(head))
+      const nameCell = fitWidth(names[index] ?? '', labelColumns)
+      const head = `↺ ${ageCell(now, row.closedAt)} ${' '.repeat(labelColumns)} `
+      const title = fitWidth(row.title ?? '', innerColumns - widthOf(head))
+      const gap = title === '' ? '' : '  '
+      const room = innerColumns - widthOf(head + title + gap)
+      const text = room < 4 ? '' : fitWidth(row.last || taskOf(row.task), room)
+      const repo = repos[index] ?? ''
 
-      return (
+      return [
+        ...(repo !== repos[index - 1]
+          ? [
+              // 行は詰めて並べ、リポジトリの境目だけ 1 行空ける
+              <Box key={`repo-${repo}`} marginTop={1}>
+                <Text color="cyan" bold>
+                  {repo}
+                </Text>
+              </Box>,
+            ]
+          : []),
         <Button key={`show-${row.sessionId}`} plain {...first(index)} onPress={() => resume($, row)}>
           <Text color="cyan" bold>
             ↺
           </Text>{' '}
-          <Text bold>{row.branch || place}</Text>{' '}
-          <Text dimColor>
-            {place} {ageCell(now, row.closedAt)}
-          </Text>{' '}
-          {text}
-        </Button>
-      )
-    })
+          <Text dimColor>{ageCell(now, row.closedAt)}</Text> <Text bold>{nameCell}</Text>
+          {' '.repeat(Math.max(0, labelColumns - widthOf(nameCell)))} <Text bold>{title}</Text>
+          {gap}
+          <Text dimColor>{text}</Text>
+        </Button>,
+      ]
+    }).flat()
 
     const rowsOfView = current === 'recent' ? recentRows : liveRows
 
     return (
-      <Box flexDirection="column" gap={isSpacious ? 1 : 0} borderStyle="round" borderDimColor paddingX={1}>
+      <Box flexDirection="column" gap={isSpacious && current !== 'recent' ? 1 : 0} borderStyle="round" borderDimColor paddingX={1}>
         <Box flexDirection="row" gap={2}>
           {tab('live', '動いている', visible.length)}
           {tab('hidden', '非表示', hidden.length)}
