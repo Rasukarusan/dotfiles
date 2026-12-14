@@ -5,16 +5,6 @@
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/whiteboard:~/.claude/mods/butler-board:~/.claude/mods/prompt-nav:~/.claude/mods/quote-copy"
   },
   "includeCoAuthoredBy": false,
-  "autoMode": {
-    "environment": [
-      "$defaults"
-    ],
-    "allow": [
-      "$defaults",
-      "Editing Claude Code harness files (.claude/skills in the user's repositories, ~/.claude/skills, ~/.claude/hooks, ~/dotfiles/claude, and Claude memory files under ~/.claude/projects/*/memory) is allowed when the user asked for that change in the current session, including deleting or merging memory files",
-      "Committing and pushing those harness changes on a feature/* branch and opening a draft PR is allowed"
-    ]
-  },
   "permissions": {
     "allow": [
       "Bash(npm:*)",
@@ -165,5 +155,15 @@
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Editing Claude Code harness files (.claude/skills in the user's repositories, ~/.claude/skills, ~/.claude/hooks, ~/dotfiles/claude, and Claude memory files under ~/.claude/projects/*/memory) is allowed when the user asked for that change in the current session, including deleting or merging memory files",
+      "Committing and pushing those harness changes on a feature/* branch and opening a draft PR is allowed"
+    ],
+    "environment": [
+      "$defaults"
+    ]
+  }
 }
