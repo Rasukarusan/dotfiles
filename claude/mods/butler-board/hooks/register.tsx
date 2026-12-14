@@ -35,7 +35,7 @@ const recent = atom({ plugin: 'butler-board', key: 'recent' } as const, [], {
 const isOpen = atom({ plugin: 'butler-board', key: 'isOpen' } as const, false)
 // ボードに出す一覧。t で「動いている」→「非表示」→「最近閉じた」と切り替える。
 const view = atom({ plugin: 'butler-board', key: 'view' } as const, 'live')
-// d か [ × ] を 1 回押された pane。もう一度押すと閉じる。
+// d を 1 回押された pane。もう一度押すと閉じる。
 const killing = atom({ plugin: 'butler-board', key: 'killing' } as const, null)
 // キーボードのフォーカスがある行。その行の [消す] に d キーを割り当てる。
 const focused = atom({ plugin: 'butler-board', key: 'focused' } as const, null)
@@ -310,9 +310,9 @@ const show = async ($: EngineInterface, row: Pick<SessionRow, 'paneId'>): Promis
   await poll($)
 }
 
-// 1 回目は確認待ちにし、同じ pane をもう一度押したら閉じる。会話は残るので cldr で再開できる。
-const kill = async ($: EngineInterface, row: SessionRow): Promise<void> => {
-  if ((await read($, killing)) !== row.paneId) {
+// 閉じる。会話は残るので cldr で再開できる。d キーは 1 回目を確認待ちにし、同じ pane でもう一度押したら閉じる。[ × ] はすぐ閉じる。
+const kill = async ($: EngineInterface, row: SessionRow, confirm = true): Promise<void> => {
+  if (confirm && (await read($, killing)) !== row.paneId) {
     await update($, killing, () => row.paneId)
     $.clock.after(2000, () => void update($, killing, id => (id === row.paneId ? null : id)))
     return
@@ -770,7 +770,7 @@ export const register: Register = on => {
               : { display: 'none' as const, hover: { display: 'flex' as const } })}
           >
             <Button key={`hide-${row.paneId}`} label={row.isHidden ? '+' : '−'} onPress={() => toggleHidden($, row)} />
-            <Button key={`close-${row.paneId}`} label="×" onPress={() => kill($, row)} />
+            <Button key={`close-${row.paneId}`} label="×" onPress={() => kill($, row, false)} />
           </Box>
         </Box>
       )
