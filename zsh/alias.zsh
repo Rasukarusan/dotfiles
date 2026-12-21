@@ -121,4 +121,4 @@ alias day='daily_report' # その日のChrome履歴・Claude/Codexセッショ�
 alias codc='codex resume --last' # 直近のCodexセッションを継続
 alias rg="rg --hidden" # --no-ignoreで全検索
 alias tc="pbpaste | table-to-clipboard"
-alias imgcat='img2sixel' # tmux内でも消えないsixel方式で画像表示(iTerm2付属のimgcatを置き換え)
+alias imgcat='kitten icat --unicode-placeholder' # Ghostty は Sixel を描けないため Kitty 方式で表示する (tmux 内でも出る)

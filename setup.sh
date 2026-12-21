@@ -47,7 +47,7 @@ echo "==> Homebrew cask"
 CASKS=(
   google-chrome firefox visual-studio-code iterm2
   docker sequel-ace ngrok java11 couleurs
-  another-redis-desktop-manager elasticvue postico clipy coteditor
+  another-redis-desktop-manager elasticvue postico clipy coteditor kitty
 )
 for pkg in "${CASKS[@]}"; do
   brew install --cask "$pkg" 2>/dev/null || true
