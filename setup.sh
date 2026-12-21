@@ -347,6 +347,14 @@ for skill in "$DOTFILES_DIR"/claude/local/skills/local-*; do
   link "$skill" "$DOTFILES_DIR/claude/skills/$(basename "$skill")"
 done
 
+# worklog (毎朝その前の日までの作業を Worklog のアーティファクトに書く。設定はマシンごとに claude/local/worklog に置く)
+if [ -f "$DOTFILES_DIR/claude/local/worklog/config.json" ]; then
+  echo "==> worklog"
+  mkdir -p "$HOME/.config/worklog"
+  link "$DOTFILES_DIR/claude/local/worklog/config.json" "$HOME/.config/worklog/config.json"
+  WORKLOG_CLAUDE_SETTINGS="$DOTFILES_DIR/claude/local/settings.json" bash "$DOTFILES_DIR/claude/skills/worklog/scripts/install-schedule.sh"
+fi
+
 # claude-notify (通知アプリのビルド)
 echo "==> claude-notify"
 mkdir -p "$HOME/.claude/bin"
