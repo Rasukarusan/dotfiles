@@ -459,7 +459,7 @@ const describeTasks = (list: SessionRow[], butler: string | undefined): string =
   return others
     .map(row =>
       [
-        `- ${row.paneId} [${iconOf(row.state).label}${row.isHidden ? '・非表示' : ''}] ${row.branch || '(ブランチなし)'} (${row.location})`,
+        `- ${row.paneId} [${iconOf(row.state).label}${row.isHidden ? '・非表示' : ''}] ${row.repo || dirName(row.cwd) || '(リポジトリ不明)'} / ${row.branch || '(ブランチなし)'} (${row.location})`,
         `  依頼: ${row.task || '(なし)'}`,
         `  最後の発言: ${row.last || '(なし)'}`,
       ].join('\n'),
@@ -516,11 +516,15 @@ const openWorker = async ($: EngineInterface, title: string, cwd: string, args: 
   return paneId
 }
 
-// 依頼文を渡して起動する
-const startTask = async ($: EngineInterface, task: string): Promise<string> => {
-  const { stdout: cwd } = await $.process.run(['pwd'])
+// 依頼文を渡して起動する。子がそのリポジトリの CLAUDE.md とスキルを読むよう、対象のディレクトリで起動する。
+// 指定が無ければ執事と同じディレクトリで起動する。
+const startTask = async ($: EngineInterface, task: string, dir?: string): Promise<string> => {
+  const home = (await $.env.get('HOME')) ?? ''
+  const cwd = dir === undefined ? (await $.process.run(['pwd'])).stdout.trim() : dir.replace(/^~(?=\/|$)/, home)
+  const { exitCode } = await $.process.run(['test', '-d', cwd])
+  if (exitCode !== 0) throw new Error(`${cwd} がありません`)
 
-  return openWorker($, task, cwd.trim(), [task])
+  return openWorker($, task, cwd, [task])
 }
 
 const VIEWS = ['live', 'hidden', 'recent'] as const
@@ -689,10 +693,17 @@ export const register: Register = on => {
     await $.tool.register({
       name: 'start_task',
       description:
-        'ユーザーから頼まれた作業を、新しい Claude Code セッションに任せる。セッションは見えない tmux セッション workers に 1 タスク 1 window で起動し、task をそのまま最初の依頼として渡す。task はスラッシュコマンドで始めてもよい。自分で作業せず任せるときに使う。',
+        'ユーザーから頼まれた作業を、新しい Claude Code セッションに任せる。セッションは見えない tmux セッション workers に 1 タスク 1 window で、cwd のディレクトリで起動し、task をそのまま最初の依頼として渡す。task はスラッシュコマンドで始めてもよい。自分で作業せず任せるときに使う。',
       inputSchema: {
         type: 'object',
-        properties: { task: { type: 'string', description: '新しいセッションへの最初の依頼文' } },
+        properties: {
+          task: { type: 'string', description: '新しいセッションへの最初の依頼文' },
+          cwd: {
+            type: 'string',
+            description:
+              '起動するディレクトリ (例: ~/any/qast)。作業するリポジトリのルートを渡すと、そのリポジトリの CLAUDE.md とスキルが読まれる。省略すると執事と同じディレクトリ',
+          },
+        },
         required: ['task'],
       },
       isDeferred: false,
@@ -752,9 +763,15 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: 'mcp__butler-board__start_task' }, async ($, e) => {
-    const task = (e as unknown as { task?: unknown }).task
+    const { task, cwd } = e as unknown as { task?: unknown; cwd?: unknown }
     if (typeof task !== 'string' || task.trim() === '') return { deny: 'task が空です。' }
-    const paneId = await startTask($, withOriginalWords(task.trim()))
+    if (cwd !== undefined && (typeof cwd !== 'string' || cwd.trim() === '')) return { deny: 'cwd が空です。' }
+    let paneId: string
+    try {
+      paneId = await startTask($, withOriginalWords(task.trim()), cwd?.trim())
+    } catch (error) {
+      return { deny: `起動できませんでした: ${error instanceof Error ? error.message : String(error)}` }
+    }
 
     const text = `workers セッションで起動しました (${paneId})。`
 
