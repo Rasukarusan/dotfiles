@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Worklog</title>
-<meta name="claude:search" content="A personal work log. The header picks a week by month and week number. The left column lists each day of that week with a one-line summary of what was done; the right shows the chosen day in full: what was done per topic, decisions and folded meeting notes. Also known as a daily report, work diary or weekly review.">
+<meta name="claude:search" content="A personal work log. The header picks a week by month and week number. The left column lists a summary of the whole week, then each day with a one-line summary; the right shows the chosen one in full: what was done per topic, decisions, what carries over to next week, and folded meeting notes. Also known as a daily report, work diary or weekly review.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
 <style>
@@ -48,7 +48,7 @@ h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-vari
 .nav select option{color:#111;background:#fff}
 .nav .now{margin-left:8px}
 
-/* 左: この週にやったこと (日の一覧)。右: 選んだ日の詳細 */
+/* 左: この週にやったこと (週のまとめと日の一覧)。右: 選んだものの詳細 */
 .layout{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:32px 48px;padding-block:28px 40px;align-items:start}
 @media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
 .sec{font-size:13px;font-weight:600;color:var(--sub);margin:0 0 10px}
@@ -61,6 +61,7 @@ h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-vari
 .day small{display:block;color:var(--sub);font:400 12.5px/1 var(--ff)}
 .day .today{color:var(--accent);font-weight:600;margin-top:4px}
 .day.no .h{color:var(--sub)}
+.day.wk .h{font-weight:600}
 @media(min-width:861px){.side{position:sticky;top:16px}}
 
 .detail h2{font:600 clamp(26px,3vw,32px)/1.2 var(--ff);letter-spacing:-.01em;margin:0}
@@ -70,6 +71,7 @@ h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-vari
 .tp{margin-top:14px}
 .tp:first-of-type{margin-top:4px}
 .tp h4{margin:0 0 2px;font-size:15.5px}
+.tp h4 small{margin-left:8px;color:var(--sub);font-weight:400;font-size:13px}
 ul{margin:0;padding-left:20px;font-size:15.5px;line-height:1.6}
 li{margin:2px 0}
 details{border-bottom:1px solid var(--line)}
@@ -149,19 +151,23 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
   const weeksIn = (y, m) => { let n = 0; for (let t = firstThursday(y, m); t.getMonth() === m - 1; t = addDays(t, 7)) n++; return n; };
 
   let days = {};        // "YYYY-MM-DD" -> 記録
+  let weeks = {};       // 月曜日の "YYYY-MM-DD" -> 週のまとめ
   let loaded = false;
   let status = "";      // 読み込みの失敗など
   let week = monday(new Date());
-  let sel = null;       // 選んでいる日 "YYYY-MM-DD"
+  let sel = null;       // 選んでいる日 "YYYY-MM-DD"。週のまとめなら "week"
 
-  // #w-YYYY-MM-DD は週、#d-YYYY-MM-DD は日
+  // #w-YYYY-MM-DD は週 (まとめがあればまとめを開く)、#d-YYYY-MM-DD は日
   const fromHash = () => {
     const m = /^#([wd])-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
     if (m) { week = monday(parse(m[2])); sel = m[1] === "d" ? m[2] : null; }
     else { week = monday(new Date()); sel = null; }
   };
   const weekDays = () => [0, 1, 2, 3, 4, 5, 6].map(i => addDays(week, i)).filter((d, i) => i < 5 || days[ymd(d)]);
+  // 左の一覧に並ぶ順。まとめがある週だけ、先頭に "week" が入る。
+  const order = shown => [...(weeks[ymd(week)] ? ["week"] : []), ...shown.map(ymd)];
   const defaultSel = shown => {
+    if (weeks[ymd(week)]) return "week";
     const withRec = shown.filter(d => days[ymd(d)]);
     return ymd(withRec.length ? withRec[withRec.length - 1] : shown[Math.min(shown.length - 1, (new Date().getDay() + 6) % 7)]);
   };
@@ -182,7 +188,10 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
 
   const renderDays = shown => {
     const today = ymd(new Date());
-    $("days").innerHTML = shown.map(d => {
+    const w = weeks[ymd(week)];
+    const top = w ? `<li><button type="button" class="day wk" data-day="week" aria-current="${sel === "week"}">
+        <span><b>まとめ</b></span><span class="h">${esc(w.headline)}</span></button></li>` : "";
+    $("days").innerHTML = top + shown.map(d => {
       const k = ymd(d), r = days[k];
       const h = r ? r.headline : !loaded ? "読み込み中" : k === today ? "まだ記録がありません" : "記録なし";
       return `<li><button type="button" class="day${r ? "" : " no"}" data-day="${k}" aria-current="${k === sel}">
@@ -199,10 +208,20 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
       el.innerHTML = `<p class="empty">まだ記録がありません。毎朝、前の日までの分が自動で書き込まれます。手で書くときは Claude Code で /worklog を実行します。</p>`;
       return;
     }
+    const part = (title, body) => `<div class="part"><h3>${title}</h3>${body}</div>`;
+    if (sel === "week") {
+      const w = weeks[ymd(week)];
+      // その取り組みをした曜日は、日の記録から出す。
+      const on = name => weekDays().filter(d => (days[ymd(d)]?.topics || []).some(t => t.name === name)).map(d => WD[d.getDay()]).join("・");
+      el.innerHTML = `<h2>週のまとめ</h2><p class="lead">${esc(w.headline)}</p>`
+        + part("進んだこと", (w.topics || []).map(t => `<div class="tp"><h4>${esc(t.name)}<small>${on(t.name)}</small></h4>${list(t.items || [])}</div>`).join("") || `<p class="empty">記録はありません。</p>`)
+        + ((w.decide || []).length ? part("決めたこと", list(w.decide)) : "")
+        + ((w.next || []).length ? part("次の週に続くこと", list(w.next)) : "");
+      return;
+    }
     const r = days[sel], d = parse(sel);
     const head = `<h2>${md(d)} (${WD[d.getDay()]})</h2>`;
     if (!r) { el.innerHTML = `${head}<p class="empty">この日の記録はありません。</p>`; return; }
-    const part = (title, body) => `<div class="part"><h3>${title}</h3>${body}</div>`;
     const topics = (r.topics || []).map(t => `<div class="tp"><h4>${esc(t.name)}</h4>${list(t.items || [])}</div>`).join("");
     const ms = r.meetings || [];
     el.innerHTML = head + `<p class="lead">${esc(r.headline)}</p>`
@@ -214,7 +233,7 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
 
   const render = () => {
     const shown = weekDays();
-    if (!sel || !shown.some(d => ymd(d) === sel)) sel = defaultSel(shown);
+    if (loaded && !order(shown).includes(sel)) sel = defaultSel(shown);
     const w = weekOfMonth(week);
     root.style.setProperty("--wk", WEEK_COLORS[w.n - 1]);
     $("title").textContent = `${md(week)} – ${md(addDays(week, 6))}`;
@@ -226,12 +245,12 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
     $("prev").disabled = loaded && (!keys.length || ymd(week) <= keys[0]);
     $("next").disabled = ymd(week) >= thisWeek;
     $("now").disabled = ymd(week) === thisWeek;
-    const last = shown.map(d => days[ymd(d)]?.generated_at).filter(Boolean).sort().pop();
+    const last = [weeks[ymd(week)], ...shown.map(d => days[ymd(d)])].map(r => r?.generated_at).filter(Boolean).sort().pop();
     $("stamp").textContent = last ? `最終更新 ${new Date(last).toLocaleString("ja-JP")}` : "";
   };
 
   const setHash = h => { if (location.hash === "#" + h) { fromHash(); render(); } else location.hash = h; };
-  const pick = d => { sel = d; history.replaceState(null, "", `#d-${d}`); render(); };
+  const pick = d => { sel = d; history.replaceState(null, "", d === "week" ? `#w-${ymd(week)}` : `#d-${d}`); render(); };
   $("pm").addEventListener("change", () => {
     // 月を変えたら、その月の同じ番号の週へ。無い週やまだ来ていない週なら、近い週へ。
     const [y, m] = $("pm").value.split("-").map(Number);
@@ -257,14 +276,14 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
   addEventListener("keydown", e => {
     if (e.target.closest("input,textarea,select,summary") || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const shown = weekDays().map(ymd);
+    const shown = order(weekDays());
     const i = shown.indexOf(sel) + (e.key === "ArrowRight" ? 1 : -1);
     if (i >= 0 && i < shown.length) pick(shown[i]);
     else if (i < 0 && !$("prev").disabled) setHash(`d-${ymd(addDays(week, -3))}`);
     else if (i >= shown.length && !$("next").disabled) setHash(`w-${ymd(addDays(week, 7))}`);
   });
 
-  // Markdown 書き出し: 表示中の週を 1 日 1 行で渡す。
+  // Markdown 書き出し: 表示中の週を、まとめ・1 日 1 行の順で渡す。
   addEventListener("claude:export", e => {
     const rows = weekDays().map(d => [d, days[ymd(d)]]).filter(x => x[1]).map(([d, r]) => ({
       "日付": `${ymd(d)} (${WD[d.getDay()]})`,
@@ -273,6 +292,14 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
       "決めたこと": (r.decide || []).join("\n"),
       "会議": (r.meetings || []).map(m => `${m.name}: ${(m.points || []).join(" / ")}`).join("\n"),
     }));
+    const w = weeks[ymd(week)];
+    if (w) rows.unshift({
+      "日付": `週のまとめ (${ymd(week)} の週)`,
+      "一言": w.headline || "",
+      "取り組み": (w.topics || []).map(t => `${t.name}: ${(t.items || []).join(" / ")}`).join("\n"),
+      "決めたこと": (w.decide || []).join("\n"),
+      "次の週に続くこと": (w.next || []).join("\n"),
+    });
     e.detail.setRows("#days", rows);
   });
 
@@ -283,15 +310,18 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
   (async () => {
     const db = await window.claude?.use?.("db");
     if (!db) { clearTimeout(fail); status = "記録を読み込めませんでした。サインインして開いてください。"; render(); return; }
-    db.collection("days").onSnapshot(snap => {
+    const read = snap => Object.fromEntries(snap.docs.map(doc => [doc.id, doc.data()]));
+    // 最初に開くものを決めるのに両方が要るので、そろってから表示する。まとめだけ読めないときは、日の記録だけで表示する。
+    let gotDays = false, gotWeeks = false;
+    const show = () => {
+      if (!gotDays || !gotWeeks) return;
       clearTimeout(fail);
-      const next = {};
-      for (const doc of snap.docs) next[doc.id] = doc.data();
-      days = next;
       loaded = true;
       status = "";
       render();
-    }, () => { clearTimeout(fail); status = "記録を読み込めませんでした。"; render(); });
+    };
+    db.collection("weeks").onSnapshot(snap => { weeks = read(snap); gotWeeks = true; show(); }, () => { gotWeeks = true; show(); });
+    db.collection("days").onSnapshot(snap => { days = read(snap); gotDays = true; show(); }, () => { clearTimeout(fail); status = "記録を読み込めませんでした。"; render(); });
   })();
 }
 </script>
