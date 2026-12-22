@@ -1,0 +1,5 @@
+aws4-shapes.json は awslabs/agent-plugins の次のファイルをそのままコピーしたもの。
+ライセンスは同じディレクトリの LICENSE (Apache License 2.0)。
+
+https://github.com/awslabs/agent-plugins/blob/166915af63c9d3eb7e966c810845cb14e599eb3b/plugins/deploy-on-aws/scripts/lib/aws4-shapes.json
+Copyright Amazon.com, Inc. or its affiliates.
