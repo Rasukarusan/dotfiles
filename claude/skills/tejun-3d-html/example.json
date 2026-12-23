@@ -1,0 +1,62 @@
+{
+  "title": "なぜ所属は移行しないのか",
+  "lead": "所属を移すと、社員名簿で外した人が新システムに残り続けます。",
+  "watchTitle": "営業グループにいる人",
+  "emptyText": "誰もいない",
+  "places": [
+    {"id": "q", "name": "旧システム", "model": "book-open", "color": "#4b4bd2"},
+    {"id": "a", "name": "新システム", "model": "identification-badge", "color": "#1f9d8a"},
+    {"id": "e", "name": "社員名簿", "model": "cloud", "color": "#0078d4"}
+  ],
+  "boxes": [
+    {"id": "qs", "place": "q", "name": "営業", "model": "users-three"},
+    {"id": "as", "place": "a", "name": "営業", "model": "users-three", "watch": true},
+    {"id": "es", "place": "e", "name": "営業", "model": "users-three", "watch": true}
+  ],
+  "actors": [
+    {"id": "t", "name": "佐藤", "color": "#e0a100"},
+    {"id": "y", "name": "鈴木", "color": "#8b5cf6"}
+  ],
+  "modes": [
+    {"name": "所属も移す", "steps": [
+      {"title": "移行前", "body": "旧システムと社員名簿の営業に、佐藤さんと鈴木さんがいます。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "es"}]},
+      {"title": "2 人を所属ごと新システムに移す", "body": "新システムの営業にも 2 人が入ります。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as", "from": "qs"}, {"id": "ay", "actor": "y", "at": "as", "from": "qs"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "es"}]},
+      {"title": "社員名簿で鈴木さんを営業から外す", "body": "移行の準備をしている間の出来事です。新システムはまだ知りません。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as"}, {"id": "ay", "actor": "y", "at": "as"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "callouts": [{"on": "ey", "text": "営業から外した"}]},
+      {"title": "社員名簿の最初の同期が届く", "body": "届くのは「佐藤さんを加える」だけ。鈴木さんを「外す」は届きません。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as"}, {"id": "ay", "actor": "y", "at": "as"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "messages": [{"from": "e", "to": "a", "label": "佐藤さんを営業に加える"}]},
+      {"title": "鈴木さんが残り続ける", "body": "鈴木さんは、見られないはずの営業の資料を見続けられます。エラーも出ません。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as"}, {"id": "ay", "actor": "y", "at": "as", "tone": "bad"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "boxes": {"as": "bad"}, "callouts": [{"on": "ay", "text": "残り続ける", "tone": "bad"}],
+       "verdict": {"tone": "bad", "text": "自動では直らず、気づきにくい"}}
+    ]},
+    {"name": "所属は移さない", "steps": [
+      {"title": "移行前", "body": "旧システムと社員名簿の営業に、佐藤さんと鈴木さんがいます。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "es"}]},
+      {"title": "2 人だけを新システムに移す", "body": "所属は移さないので、新システムの営業は 0 人から始まります。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "a", "from": "qs"}, {"id": "ay", "actor": "y", "at": "a", "from": "qs"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "es"}]},
+      {"title": "社員名簿で鈴木さんを営業から外す", "body": "移行の準備をしている間の出来事です。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "a"}, {"id": "ay", "actor": "y", "at": "a"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "callouts": [{"on": "ey", "text": "営業から外した"}]},
+      {"title": "社員名簿の最初の同期が届く", "body": "届いたとおり、佐藤さんだけが営業に入ります。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as", "wait": true}, {"id": "ay", "actor": "y", "at": "a"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "messages": [{"from": "e", "to": "a", "label": "佐藤さんを営業に加える"}]},
+      {"title": "社員名簿と一致する", "body": "外した人は残りません。",
+       "pieces": [{"id": "qt", "actor": "t", "at": "qs"}, {"id": "qy", "actor": "y", "at": "qs"}, {"id": "at", "actor": "t", "at": "as"}, {"id": "ay", "actor": "y", "at": "a"}, {"id": "et", "actor": "t", "at": "es"}, {"id": "ey", "actor": "y", "at": "e", "tone": "off"}],
+       "boxes": {"as": "good"}, "callouts": [{"on": "as", "text": "社員名簿と同じ", "tone": "good"}],
+       "verdict": {"tone": "good", "text": "社員名簿と新システムの営業が同じ"}}
+    ]}
+  ],
+  "compare": {
+    "title": "起きうる問題の比較",
+    "cards": [
+      {"name": "所属を移す", "tone": "bad", "rows": [["起きうる問題", "見てはいけない人が見られる"], ["直り方", "自動では直らず、気づきにくい"]]},
+      {"name": "所属を移さない", "tone": "good", "rows": [["起きうる問題", "見られるはずの人が見られない"], ["直り方", "同期が終われば直る"]]}
+    ],
+    "note": "移さない場合の問題は、同期が終わるまで切り替えを止めれば防げます。"
+  }
+}
