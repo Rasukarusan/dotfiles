@@ -50,14 +50,20 @@ description: 1 日に何をしたかを、Claude Code のセッション・Chrom
 
 ## 手順
 
+各手順の始めに、今どこにいるかを書く。ページの更新アイコンの横に出る。
+
+```bash
+python3 <dir>/scripts/progress.py <手順の番号> <やっていること>   # 例: progress.py 2 "12/22 の材料を集めています"
+```
+
 ### 1. 書く日を決める
 
 - 引数で日付 (1 つ、または開始日と終了日) が来たら、その範囲の作業日を書き直す。
 - 引数が `week` なら、まだ書いていない日を埋めたうえで、終わっていない今週のまとめも書く。
 - 引数が無ければ、まだ書いていない日を埋める。
   1. `db_list` (slug, collection: `days`) で書いてある日 (`id`) と、使ってきた取り組みの名前を読む。`nextCursor` が返ったら最後まで読む。
-  2. `python3 <dir>/scripts/collect.py --active <開始> <昨日>` で作業日を出す。開始は、書いてある最後の日の翌日と 14 日前の遅いほう。設定の `start_date` より前にはしない。書いてある日が 1 つも無ければ、開始は `start_date` (空なら 7 日前)。
-  3. 作業日のうち、まだ書いていない日だけを書く。無ければ手順 5 (週のまとめ) に進む。
+  2. `python3 <dir>/scripts/collect.py --active <開始> <昨日>` で作業日を出す。開始は、書いてある最後の日の翌日 (その日が終わる前に書いた日なら、その日) と 14 日前の遅いほう。設定の `start_date` より前にはしない。書いてある日が 1 つも無ければ、開始は `start_date` (空なら 7 日前)。
+  3. 作業日のうち、まだ書いていない日と、その日が終わる前に書いた日 (`generated_at` の日付がその日のまま) を書く。無ければ手順 5 (週のまとめ) に進む。
 
 ### 2. 材料を集める
 
@@ -148,3 +154,5 @@ python3 <dir>/scripts/doc_summary.py <保存されたファイル> [...]
 ## 毎朝の自動実行
 
 `bash <dir>/scripts/install-schedule.sh` で launchd に登録する。毎朝 8:00 (眠っていたら起きたとき) とログイン時に `scripts/run-daily.sh` が動き、その日まだ成功していなければ `/worklog` を 1 回実行する。アーティファクトの DB のツールは対話モードにしか無いので、`claude -p` ではなく、見えない tmux セッション `worklog` で対話モードの claude を起動し、結果のファイルが書かれたら閉じる。起動する場所は、フォルダの信頼の確認が済んでいる必要がある (既定はこのスキルを置いたリポジトリ。`WORKLOG_CWD` で変えられる)。ログは `~/.local/state/worklog/`。外すときは `install-schedule.sh --uninstall`。
+
+`install-schedule.sh` は、同じ環境で `run-daily.sh --force` を呼ぶ `~/.local/share/worklog/run-now.sh` も置く。日付を 1 つか 2 つ (開始と終了) 渡すと、その範囲だけを書き直す。ページの週の見出しと日の見出しの横の更新アイコンは、自作の Chrome 拡張 Toolbox (chrome-extension-toolbox) の Native Messaging host 経由で、その週 (月曜から、日曜と今日の早いほうまで) やその日を付けてこれを呼ぶ。アイコンは拡張が `<html>` に `data-worklog-runner` を付けたときだけ、今日までの日と週に出る。

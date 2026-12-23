@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="worklog-runner" content="Toolbox 拡張の Worklog の更新ボタンがこのページを見分ける印">
 <title>Worklog</title>
-<meta name="claude:search" content="A personal work log. The header picks a week by month and week number. The left column lists a summary of the whole week, then each day with a one-line summary; the right shows the chosen one in full: what was done per topic, decisions, what carries over to next week, and folded meeting notes. Also known as a daily report, work diary or weekly review.">
+<meta name="claude:search" content="A personal work log. The header picks a week by month and week number, and a day or a whole week can be rewritten with refresh icons when the local helper extension is present. The left column lists a summary of the whole week, then each day with a one-line summary; the right shows the chosen one in full: what was done per topic, decisions, what carries over to next week, and folded meeting notes. Also known as a daily report, work diary or weekly review.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
 <style>
@@ -40,7 +41,8 @@ header :focus-visible{outline-color:#fff}
 .seg{display:inline-flex;border:1px solid rgb(255 255 255/.5);border-radius:999px;padding:3px;gap:2px}
 .seg button{border:0;background:none;color:#fff;border-radius:999px;min-height:34px;padding:0 14px;font-size:13px;cursor:pointer}
 .seg button[aria-pressed=true]{background:#fff;color:#111;font-weight:600}
-h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin:6px 0 14px}
+h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin:0}
+header .dh{margin:6px 0 14px}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-bottom:18px}
 .nav button,.nav select{min-height:40px;border-radius:10px;border:1px solid rgb(255 255 255/.5);background:rgb(255 255 255/.1);color:#fff;cursor:pointer;padding:0 14px;font-size:15px}
 .nav button:disabled{opacity:.35;cursor:default}
@@ -65,6 +67,31 @@ h1{font:600 clamp(30px,4.6vw,44px)/1.1 var(--ff);letter-spacing:-.01em;font-vari
 @media(min-width:861px){.side{position:sticky;top:16px}}
 
 .detail h2{font:600 clamp(26px,3vw,32px)/1.2 var(--ff);letter-spacing:-.01em;margin:0}
+.dh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+/* 書き直すボタン (日・週): Toolbox 拡張が <html> に data-worklog-runner を付けたときだけ出す */
+.run{display:none;place-items:center;width:28px;height:28px;border-radius:999px;border:0;background:none;color:var(--sub);padding:0;cursor:pointer;flex:none}
+.run:hover:not(:disabled){background:var(--soft);color:var(--accent)}
+header .run{color:rgb(255 255 255/.75)}
+header .run:hover:not(:disabled){background:rgb(255 255 255/.15);color:#fff}
+.run svg{width:16px;height:16px}
+:root[data-worklog-runner] .run{display:inline-grid}
+.run[hidden]{display:none!important}
+:root[data-worklog-runner=error] .run{opacity:.5;cursor:default}
+:root[data-worklog-runner=running] .run{cursor:default}
+:root[data-worklog-runner=running] .run.on svg{animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* 実行中の進捗: アイコンの横に、今の手順を出す */
+.run-msg{display:none;font-size:13px;line-height:1.4;color:var(--sub);font-variant-numeric:tabular-nums}
+header .run-msg{color:rgb(255 255 255/.85)}
+:root[data-worklog-runner=running] .run.on:not([hidden])+.run-msg{display:inline}
+/* 実行中の claude の様子: 回っているボタンの見出しの下に、最新の発言・ツールの呼び出しと考え中の表示を出す */
+.run-log{display:none;list-style:none;margin:6px 0 0;padding:8px 12px;border-radius:8px;background:var(--soft);color:var(--sub);font-size:13px;line-height:1.5}
+.run-log li{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run-log li:last-child{color:var(--ink)}
+header .run-log{background:rgb(0 0 0/.18);color:rgb(255 255 255/.8);margin:-6px 0 14px}
+header .run-log li:last-child{color:#fff}
+:root[data-worklog-runner=running] .dh:has(.run.on)+.run-log:not(:empty){display:block}
+@media(prefers-reduced-motion:reduce){:root[data-worklog-runner=running] .run.on svg{animation:none}}
 .detail .lead{font-size:18px;font-weight:700;line-height:1.5;margin:8px 0 0}
 .part{margin-top:28px}
 .part>h3{font-size:13px;font-weight:600;color:var(--sub);margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
@@ -93,7 +120,7 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
         <button type="button" id="m-dark" data-m="dark">ダーク</button>
       </div>
     </div>
-    <h1 id="title">読み込み中</h1>
+    <div class="dh"><h1 id="title">読み込み中</h1><button type="button" class="run" id="run-week" data-what="この週"></button><span class="run-msg"></span></div><ul class="run-log"></ul>
     <div class="nav">
       <button type="button" id="prev" aria-label="前の週">←</button>
       <select id="pm" aria-label="月"></select>
@@ -132,6 +159,36 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
   }));
 
   const $ = id => document.getElementById(id);
+
+  // 書き直すボタン (日・週): 押すと拡張に /worklog <開始> [<終了>] を頼む。書き込まれた記録は下の onSnapshot でそのまま映る。
+  // 状態は拡張が <html> の data 属性に、run-daily.sh の run.json のとおりに書く。
+  //   data-worklog-runner: ready / starting (押してから返事が来るまで) / running / error。-note: ログの最後の行かエラー
+  //   実行中だけ: -kind (days: from〜to の書き直し / fill: まだ書いていない日を埋める)・-from・-to・-progress・-activity
+  // ボタンは自分の範囲を data-from / data-to に持ち、kind が days で範囲がぴったり合うときだけ回る。fill は週の見出しのボタンが回る。
+  const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
+  const syncRun = b => {
+    const st = root.dataset.worklogRunner, note = root.dataset.worklogRunnerNote || "";
+    const label = st === "running" || st === "starting" ? "更新中" : st === "error" ? "更新できません" : `${b.dataset.what}を更新`;
+    if (!b.innerHTML) b.innerHTML = ICON;
+    b.disabled = st !== "ready";
+    b.setAttribute("aria-label", label);
+    b.title = note ? `${label}\n${note}` : label;
+    // 回して進捗を出すのは、いま書き直している範囲のボタンだけ。まだ書いていない日を埋めているときは今週のボタン。
+    const { worklogRunnerKind: kind, worklogRunnerFrom: from, worklogRunnerTo: to } = root.dataset;
+    b.classList.toggle("on", st === "running" && (kind === "days" ? b.dataset.from === from && b.dataset.to === to : kind === "fill" && b.id === "run-week"));
+  };
+  const runButton = day => `<button type="button" class="run" data-run data-from="${day}" data-to="${day}" data-what="この日"></button><span class="run-msg"></span>`;
+  // 進捗は「<番号>/<全体> <やっていること>」。
+  const runMsg = () => root.dataset.worklogRunnerProgress || "";
+  const syncRuns = () => {
+    document.querySelectorAll(".run").forEach(syncRun);
+    const t = runMsg();
+    document.querySelectorAll(".run-msg").forEach(m => { if (m.textContent !== t) m.textContent = t; });
+    const log = (root.dataset.worklogRunnerActivity || "").split("\n").filter(Boolean).map(l => `<li>${esc(l)}</li>`).join("");
+    document.querySelectorAll(".run-log").forEach(u => { if (u.innerHTML !== log) u.innerHTML = log; });
+  };
+  new MutationObserver(syncRuns).observe(root, { attributes: true, attributeFilter: ["data-worklog-runner", "data-worklog-runner-note", "data-worklog-runner-kind", "data-worklog-runner-from", "data-worklog-runner-to", "data-worklog-runner-progress", "data-worklog-runner-activity"] });
+  const runWorklog = (from, to) => document.dispatchEvent(new CustomEvent("worklog:run", { detail: { from, to } }));
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const WD = "日月火水木金土";
   const pad = n => String(n).padStart(2, "0");
@@ -220,7 +277,7 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
       return;
     }
     const r = days[sel], d = parse(sel);
-    const head = `<h2>${md(d)} (${WD[d.getDay()]})</h2>`;
+    const head = `<div class="dh"><h2>${md(d)} (${WD[d.getDay()]})</h2>${sel <= ymd(new Date()) ? runButton(sel) : ""}</div><ul class="run-log"></ul>`;
     if (!r) { el.innerHTML = `${head}<p class="empty">この日の記録はありません。</p>`; return; }
     const topics = (r.topics || []).map(t => `<div class="tp"><h4>${esc(t.name)}</h4>${list(t.items || [])}</div>`).join("");
     const ms = r.meetings || [];
@@ -240,6 +297,12 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
     fillPickers();
     renderDays(shown);
     renderDetail();
+    // この週を更新: 月曜から、日曜と今日の早いほうまで
+    const end = addDays(week, 6), now = new Date();
+    $("run-week").hidden = ymd(week) > ymd(now);
+    $("run-week").dataset.from = ymd(week);
+    $("run-week").dataset.to = ymd(end < now ? end : now);
+    syncRuns();
     const keys = Object.keys(days).sort();
     const thisWeek = ymd(monday(new Date()));
     $("prev").disabled = loaded && (!keys.length || ymd(week) <= keys[0]);
@@ -263,9 +326,14 @@ footer{color:var(--sub);font-size:13px;padding-block:0 40px}
     const [y, m] = $("pm").value.split("-").map(Number);
     setHash(`w-${ymd(mondayOf(y, m, Number($("pw").value)))}`);
   });
+  $("run-week").addEventListener("click", () => runWorklog($("run-week").dataset.from, $("run-week").dataset.to));
   $("prev").addEventListener("click", () => setHash(`w-${ymd(addDays(week, -7))}`));
   $("next").addEventListener("click", () => setHash(`w-${ymd(addDays(week, 7))}`));
   $("now").addEventListener("click", () => { history.replaceState(null, "", location.pathname + location.search); fromHash(); render(); });
+  $("detail").addEventListener("click", e => {
+    const b = e.target.closest("[data-run]");
+    if (b) runWorklog(b.dataset.from, b.dataset.to);
+  });
   $("days").addEventListener("click", e => {
     const b = e.target.closest("[data-day]");
     if (!b) return;
