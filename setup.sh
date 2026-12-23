@@ -381,6 +381,10 @@ echo "==> screen-pen"
 bash "$DOTFILES_DIR/bin/screen-pen/make-cert.sh"
 bash "$DOTFILES_DIR/bin/screen-pen/build.sh"
 
+# clipbox (Clipy 風のクリップボード履歴・スニペットのメニューバー常駐アプリ。⌘⇧V で呼び出す)
+echo "==> clipbox"
+bash "$DOTFILES_DIR/bin/clipbox/build.sh"
+
 # ~/.codex
 echo "==> ~/.codex"
 mkdir -p "$HOME/.codex"
