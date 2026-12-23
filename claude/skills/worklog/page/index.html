@@ -6,12 +6,10 @@
 <meta name="worklog-runner" content="Toolbox 拡張の Worklog の更新ボタンがこのページを見分ける印">
 <title>Worklog</title>
 <meta name="claude:search" content="A personal work log. The header picks a week by month and week number, and a day or a whole week can be rewritten with refresh icons when the local helper extension is present. The left column lists a summary of the whole week, then each day with a one-line summary; the right shows the chosen one in full: what was done per topic, decisions, what carries over to next week, and folded meeting notes. Also known as a daily report, work diary or weekly review.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
 <style>
 :root{
   color-scheme:light dark;
-  --ff:"IBM Plex Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
+  --ff:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
   --bg:light-dark(#ffffff,#07130d);
   --ink:light-dark(#0b0b10,#e6f2ea);
   --sub:light-dark(#5d646b,#94ab9e);
@@ -26,9 +24,9 @@
 :root[data-mode=light]{color-scheme:light}
 :root[data-mode=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--ff);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--ff);overflow-x:clip}
 button,select{font:inherit;color:inherit}
-h1,h2,h3,h4,.lead{font-feature-settings:"palt"}
+*{font-feature-settings:"palt"!important}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wrap{max-width:1320px;margin-inline:auto;padding-inline:max(4vw,16px)}
 
