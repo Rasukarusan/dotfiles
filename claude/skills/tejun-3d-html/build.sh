@@ -14,6 +14,7 @@ sc = json.load(sys.stdin)
 places = {p["id"] for p in sc["places"]}
 boxes = {b["id"] for b in sc.get("boxes", [])}
 actors = {a["id"] for a in sc["actors"]}
+roles = {r["id"] for r in sc.get("roles", [])}
 def check(ok, msg):
     if not ok:
         sys.exit("シナリオの誤り: " + msg)
@@ -29,10 +30,14 @@ for m in sc["modes"]:
                 check(k not in p or p[k] in places | boxes, where + k + " " + str(p.get(k)))
         for g in s.get("messages", []):
             check({g["from"], g["to"]} <= places | boxes, where + "messages の from / to")
+        for l in s.get("links", []):
+            check({l["from"], l["to"]} <= set(s.get("show", places)) & places, where + "links の from / to")
+        check(set(s.get("show", [])) <= places, where + "show")
+        check("who" not in s or s["who"] in roles, where + "who")
         for c in s.get("callouts", []):
             check(c["on"] in places | boxes | pieces, where + "callouts の on " + c["on"])
 icons = json.load(open(os.path.join(os.path.dirname(template), "assets/icons.json")))
-names = {"user", "squares-four", "envelope-simple"} | {x["model"] for x in sc["places"] + sc.get("boxes", []) + sc["actors"] if "model" in x}
+names = {"user", "squares-four", "envelope-simple", "terminal-window", "list-checks"} | {x["model"] for x in sc["places"] + sc.get("boxes", []) + sc["actors"] + sc.get("roles", []) if "model" in x}
 for n in names:
     check(n in icons, "model " + n)
 data = json.dumps(sc, ensure_ascii=False).replace("</", "<\\/")
